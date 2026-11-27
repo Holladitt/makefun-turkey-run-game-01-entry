@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>GOBBLE RUN — Escape the Thanksgiving Table</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #2b1a0e; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center;
+         font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; }
+  #wrap { position: relative; width: 960px; max-width: 100vw; }
+  canvas { display: block; width: 960px; height: 540px; max-width: 100vw;
+           background: #f7b733; border: 4px solid #5b2d0e; border-radius: 10px;
+           box-sizing: border-box; }
+  #hint { color: #f3d9a4; text-align: center; font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+  <div id="hint">SPACE / CLICK = jump &nbsp;·&nbsp; DOWN = duck &amp; hide in hay &nbsp;·&nbsp; P = pause &nbsp;·&nbsp; M = mute</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
