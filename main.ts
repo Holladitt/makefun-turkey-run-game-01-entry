@@ -5,6 +5,7 @@
 // Usage: MAKEFUN_OUTPUT_DIR=out node main.ts
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildDossier } from "./vendor/makefun-game.ts";
 
 const CAPS = {
@@ -17,7 +18,7 @@ const CAPS = {
 
 async function main(): Promise<void> {
   const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-  const repoRoot = process.cwd();
+  const repoRoot = path.dirname(fileURLToPath(import.meta.url));
   fs.mkdirSync(outDir, { recursive: true });
   // Clear previous copies so a shrunken game/ leaves no stale files.
   fs.rmSync(path.join(outDir, "game"), { recursive: true, force: true });
