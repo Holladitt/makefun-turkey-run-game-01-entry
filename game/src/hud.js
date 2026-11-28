@@ -1,165 +1,191 @@
-// hud.js — HUD bar, title screen, pause, and both end screens.
-// One job: everything drawn on top of the world that tells the player
-// the state of the run. All text is large and high-contrast so it reads
-// even when a screenshot is shrunk.
+// hud.js — HUD, stage banners, title and end screens for GOBBLE RUN v2.
+// Everything is drawn big and high-contrast: the game is often viewed
+// shrunk, so the HUD must read at a glance.
+(function () {
+  "use strict";
+  var T = window.GOBBLE_TUNE;
 
-import { VIEW, TEXTS, TUNING } from "./config.js";
-
-function panel(ctx, x, y, w, h) {
-  ctx.fillStyle = "rgba(43, 26, 14, 0.82)";
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 14);
-  ctx.fill();
-  ctx.strokeStyle = "#f7b733";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-}
-
-export class Hud {
-  constructor(ctx) { this.ctx = ctx; }
-
-  // Top bar during a run: score, distance, lives, stage, best.
-  bar(state) {
-    const ctx = this.ctx;
-    ctx.fillStyle = "rgba(43, 26, 14, 0.78)";
-    ctx.fillRect(0, 0, VIEW.W, 52);
-    ctx.fillStyle = "#f7b733";
-    ctx.font = "bold 22px Trebuchet MS, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("SCORE " + Math.floor(state.score), 16, 34);
-    ctx.fillStyle = "#fff";
-    ctx.fillText(state.distanceM + " m", 260, 34);
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "bold 18px Trebuchet MS, sans-serif";
-    ctx.fillText(state.stageName, 420, 32);
-    // Lives as drumsticks.
-    for (let i = 0; i < TUNING.startLives; i++) {
-      const x = 600 + i * 34;
-      ctx.fillStyle = i < state.lives ? "#e2703a" : "rgba(255,255,255,0.25)";
-      ctx.beginPath(); ctx.ellipse(x, 26, 11, 8, -0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = i < state.lives ? "#f3d9a4" : "rgba(255,255,255,0.25)";
-      ctx.beginPath(); ctx.ellipse(x + 12, 30, 4, 4, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "bold 16px Trebuchet MS, sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText("BEST " + Math.floor(state.best), 940, 32);
-    ctx.textAlign = "left";
-    // Pause + mute buttons (mouse targets, drawn as boxes).
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.beginPath(); ctx.roundRect(760, 10, 34, 32, 6); ctx.fill();
-    ctx.beginPath(); ctx.roundRect(800, 10, 34, 32, 6); ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 18px Trebuchet MS, sans-serif";
-    ctx.fillText("II", 770, 33);
-    ctx.fillText(state.muted ? "X" : "♪", 810, 33);
-    // Farmer gap meter: how close is he?
-    const gapFrac = Math.max(0, Math.min(1, state.farmerGap / TUNING.farmerMaxGap));
+  function bar(ctx, x, y, w, h, frac, fill, label) {
     ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(16, 58, 220, 12);
-    ctx.fillStyle = gapFrac > 0.45 ? "#7a9b3f" : gapFrac > 0.2 ? "#f7b733" : "#c0392b";
-    ctx.fillRect(16, 58, 220 * gapFrac, 12);
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x + 2, y + 2, (w - 4) * Math.max(0, Math.min(1, frac)), h - 4);
+    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+    if (label) {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(label, x + 5, y + h - 4);
+    }
+  }
+
+  function hearts(ctx, x, y, lives) {
+    for (var i = 0; i < T.LIVES; i++) {
+      var hx = x + i * 26;
+      ctx.fillStyle = i < lives ? "#ff3b30" : "rgba(255,255,255,0.25)";
+      ctx.beginPath();
+      ctx.moveTo(hx, y + 6);
+      ctx.bezierCurveTo(hx - 8, y - 4, hx - 14, y + 6, hx, y + 14);
+      ctx.bezierCurveTo(hx + 14, y + 6, hx + 8, y - 4, hx, y + 6);
+      ctx.fill();
+    }
+  }
+
+  function hud(ctx, state) {
+    // Top panel.
+    ctx.fillStyle = "rgba(20,12,6,0.62)";
+    ctx.fillRect(0, 0, T.W, 86);
+    ctx.textBaseline = "alphabetic";
+    // Row 1: score / best / distance / lives.
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "bold 24px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("SCORE " + String(Math.floor(state.score)).padStart(6, "0"), 14, 30);
     ctx.fillStyle = "#fff";
-    ctx.font = "bold 13px Trebuchet MS, sans-serif";
-    ctx.fillText("FARMER DISTANCE", 244, 69);
-    if (state.spotted) {
-      ctx.fillStyle = "#c0392b";
-      ctx.font = "bold 30px Trebuchet MS, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("SPOTTED!", VIEW.W / 2, 120);
+    ctx.font = "bold 16px sans-serif";
+    ctx.fillText("BEST " + Math.floor(state.best), 250, 28);
+    ctx.fillStyle = "#9be15d";
+    ctx.font = "bold 24px sans-serif";
+    ctx.fillText(Math.floor(state.distance) + " m", 420, 30);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillText("/ 1000 m", 520, 28);
+    hearts(ctx, 640, 12, state.lives);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 15px sans-serif";
+    ctx.fillText("x" + state.comboMult + " COMBO", 760, 28);
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "bold 15px sans-serif";
+    ctx.fillText("CORN " + state.combo, 850, 28);
+    // Row 2: stamina bar, farmer gap, stage progress.
+    bar(ctx, 14, 48, 240, 16, state.stamina / T.STAMINA_MAX,
+      state.exhausted ? "#ff3b30" : "#37c978",
+      state.exhausted ? "STAMINA — TIRED!" : "STAMINA (SHIFT = SPRINT)");
+    ctx.fillStyle = state.farmerMode === "spotted" ? "#ff3b30" : "#fff";
+    ctx.font = "bold 16px sans-serif";
+    ctx.fillText("FARMER " + Math.max(0, Math.floor(state.gap)) + " m", 280, 62);
+    // Stage progress: 4 segments.
+    var segW = 96, segX = 470;
+    for (var s = 0; s < 4; s++) {
+      var done = state.distance >= T.STAGES[s].from;
+      var cur = s === state.stage;
+      ctx.fillStyle = done ? "#ffd23f" : "rgba(255,255,255,0.25)";
+      ctx.fillRect(segX + s * (segW + 6), 48, segW, 10);
+      ctx.fillStyle = cur ? "#ffd23f" : "#fff";
+      ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(T.STAGES[s].name, segX + s * (segW + 6) + segW / 2, 78);
+    }
+    ctx.textAlign = "left";
+    // Alerts.
+    if (state.farmerMode === "searching") {
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "bold 26px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("SEARCHING...", T.W / 2, 130);
+      ctx.textAlign = "left";
+    } else if (state.farmerMode === "spotted" && state.spottedT > 0) {
+      ctx.fillStyle = "#ff3b30";
+      ctx.font = "bold 30px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("SPOTTED!", T.W / 2, 130);
       ctx.textAlign = "left";
     }
-    if (state.hiddenMsg > 0) {
-      ctx.fillStyle = "#7a9b3f";
-      ctx.font = "bold 24px Trebuchet MS, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("HIDDEN IN THE HAY — HE LOST YOU!", VIEW.W / 2, 120);
+    // Red flash on hit.
+    if (state.flashT > 0) {
+      ctx.fillStyle = "rgba(255,40,30," + (state.flashT * 0.5) + ")";
+      ctx.fillRect(0, 0, T.W, T.H);
+    }
+    // Stage banner.
+    if (state.bannerT > 0) {
+      var a = Math.min(1, state.bannerT);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "rgba(20,12,6,0.75)";
+      ctx.fillRect(0, 190, T.W, 92);
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "bold 40px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(state.banner, T.W / 2, 236);
+      ctx.fillStyle = "#fff";
+      ctx.font = "18px sans-serif";
+      ctx.fillText(T.STAGES[state.stage].sub, T.W / 2, 266);
+      ctx.restore();
       ctx.textAlign = "left";
     }
   }
 
-  title(best, runsPlayed) {
-    const ctx = this.ctx;
-    ctx.fillStyle = "rgba(43, 26, 14, 0.45)";
-    ctx.fillRect(0, 0, VIEW.W, VIEW.H);
-    panel(ctx, 200, 56, 640, 428);
+  function title(ctx, state) {
+    ctx.fillStyle = "rgba(30,16,6,0.45)";
+    ctx.fillRect(0, 0, T.W, T.H);
     ctx.textAlign = "center";
-    ctx.fillStyle = "#f7b733";
-    ctx.font = "bold 64px Trebuchet MS, sans-serif";
-    ctx.fillText(TEXTS.title, VIEW.W / 2 + 40, 140);
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "bold 72px sans-serif";
+    ctx.fillText("GOBBLE RUN", T.W / 2, 130);
     ctx.fillStyle = "#fff";
-    ctx.font = "bold 26px Trebuchet MS, sans-serif";
-    ctx.fillText(TEXTS.subtitle, VIEW.W / 2 + 40, 178);
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "18px Trebuchet MS, sans-serif";
-    TEXTS.howTo.forEach((line, i) => ctx.fillText(line, VIEW.W / 2 + 40, 222 + i * 28));
-    ctx.fillStyle = "#7a9b3f";
-    ctx.font = "bold 17px Trebuchet MS, sans-serif";
-    ctx.fillText("3 STAGES: FARMYARD 0–300 m · BARN 300–700 m · KITCHEN 700–1000 m", VIEW.W / 2 + 40, 352);
-    ctx.fillStyle = "#e2703a";
-    ctx.fillText("Dangers: FENCES · HAYSTACKS · HOT OVENS · CARVING KNIVES", VIEW.W / 2 + 40, 378);
-    // Start button.
-    ctx.fillStyle = "#e2703a";
-    ctx.beginPath(); ctx.roundRect(400, 398, 240, 56, 12); ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 26px Trebuchet MS, sans-serif";
-    ctx.fillText("▶  START RUN", VIEW.W / 2 + 40, 435);
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "15px Trebuchet MS, sans-serif";
-    if (best > 0) ctx.fillText("BEST SCORE " + best + "   ·   RUNS PLAYED " + runsPlayed, VIEW.W / 2 + 40, 468);
-    else ctx.fillText("The farmer is coming. Run, turkey, run!", VIEW.W / 2 + 40, 468);
-    ctx.textAlign = "left";
-  }
-
-  pause() {
-    const ctx = this.ctx;
-    ctx.fillStyle = "rgba(43, 26, 14, 0.6)";
-    ctx.fillRect(0, 0, VIEW.W, VIEW.H);
-    panel(ctx, 280, 180, 400, 160);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 40px Trebuchet MS, sans-serif";
-    ctx.fillText("PAUSED", VIEW.W / 2, 240);
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "18px Trebuchet MS, sans-serif";
-    ctx.fillText("Press P or click to resume", VIEW.W / 2, 280);
-    ctx.fillText("M = mute · R = restart run", VIEW.W / 2, 308);
-    ctx.textAlign = "left";
-  }
-
-  // One end screen for both outcomes; `won` picks the art + copy.
-  end(state, won) {
-    const ctx = this.ctx;
-    ctx.fillStyle = won ? "rgba(20, 60, 25, 0.55)" : "rgba(60, 16, 10, 0.55)";
-    ctx.fillRect(0, 0, VIEW.W, VIEW.H);
-    panel(ctx, 180, 70, 600, 400);
-    ctx.textAlign = "center";
-    ctx.fillStyle = won ? "#7ac74f" : "#e2703a";
-    ctx.font = "bold 58px Trebuchet MS, sans-serif";
-    ctx.fillText(won ? TEXTS.escapedTitle : TEXTS.caughtTitle, VIEW.W / 2, 150);
-    ctx.fillStyle = "#fff";
-    ctx.font = "20px Trebuchet MS, sans-serif";
-    ctx.fillText(won ? TEXTS.escapedLine : TEXTS.caughtLine, VIEW.W / 2, 186);
-    ctx.fillStyle = "#f7b733";
-    ctx.font = "bold 30px Trebuchet MS, sans-serif";
-    ctx.fillText("FINAL SCORE  " + Math.floor(state.score), VIEW.W / 2, 246);
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "bold 22px Trebuchet MS, sans-serif";
-    ctx.fillText("DISTANCE  " + Math.floor(state.distanceM) + " m    ·    CORN  " + state.corn, VIEW.W / 2, 284);
-    ctx.fillText("BEST SCORE  " + Math.floor(state.best), VIEW.W / 2, 316);
-    if (state.newBest) {
-      ctx.fillStyle = "#7ac74f";
-      ctx.font = "bold 20px Trebuchet MS, sans-serif";
-      ctx.fillText("★ NEW BEST! ★", VIEW.W / 2, 348);
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillText("1000 m, 4 stages, 5 hazards — Escape the Thanksgiving Table", T.W / 2, 172);
+    ctx.font = "20px sans-serif";
+    ctx.fillStyle = "#ffe9a8";
+    var lines = [
+      "4 STAGES: Farmyard → Barn → Kitchen → Woods",
+      "3 LIVES • STAMINA + SPRINT (Shift) • HIDE in haystacks (Down)",
+      "Dodge fences, hot ovens, carving knives & bear traps — grab corn for combo!",
+    ];
+    for (var i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], T.W / 2, 214 + i * 30);
     }
-    ctx.fillStyle = won ? "#7a9b3f" : "#e2703a";
-    ctx.beginPath(); ctx.roundRect(360, 372, 240, 56, 12); ctx.fill();
     ctx.fillStyle = "#fff";
-    ctx.font = "bold 24px Trebuchet MS, sans-serif";
-    ctx.fillText(won ? "↻  RUN AGAIN" : "↻  TRY AGAIN", VIEW.W / 2, 408);
-    ctx.fillStyle = "#f3d9a4";
-    ctx.font = "15px Trebuchet MS, sans-serif";
-    ctx.fillText("Click the button or press ENTER", VIEW.W / 2, 452);
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText("SPACE / CLICK to jump  •  ← → to step  •  SHIFT sprint  •  ↓ hide  •  P pause  •  M mute", T.W / 2, 330);
+    if (state.best > 0) {
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("BEST SCORE " + Math.floor(state.best) + "   •   BEST DISTANCE " + Math.floor(state.bestDist) + " m", T.W / 2, 366);
+    }
+    var blink = Math.floor(state.time * 2) % 2 === 0;
+    if (blink) {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText("PRESS SPACE OR CLICK TO START", T.W / 2, 420);
+    }
     ctx.textAlign = "left";
   }
-}
+
+  function end(ctx, state) {
+    var escaped = state.mode === "escaped";
+    ctx.fillStyle = escaped ? "rgba(20,60,25,0.55)" : "rgba(40,8,4,0.6)";
+    ctx.fillRect(0, 0, T.W, T.H);
+    ctx.textAlign = "center";
+    ctx.fillStyle = escaped ? "#9be15d" : "#ff6b5e";
+    ctx.font = "bold 64px sans-serif";
+    ctx.fillText(escaped ? "ESCAPED!" : "CAUGHT!", T.W / 2, 150);
+    ctx.fillStyle = "#fff";
+    ctx.font = "24px sans-serif";
+    ctx.fillText(escaped
+      ? "You made it through the Woods — 1000 m to freedom!"
+      : "The farmer got you at " + Math.floor(state.distance) + " m. The table is set...",
+      T.W / 2, 196);
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillText("SCORE " + Math.floor(state.score) + "    •    DISTANCE " + Math.floor(state.distance) + " m", T.W / 2, 252);
+    ctx.fillStyle = "#fff";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("BEST " + Math.floor(state.best) + "    •    BEST DISTANCE " + Math.floor(state.bestDist) + " m    •    CORN COMBO x" + state.comboMult, T.W / 2, 288);
+    ctx.font = "bold 24px sans-serif";
+    ctx.fillText(escaped ? "Press R — Run again" : "Press R — Try again", T.W / 2, 340);
+    ctx.textAlign = "left";
+  }
+
+  function paused(ctx) {
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(0, 0, T.W, T.H);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 44px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("PAUSED", T.W / 2, 270);
+    ctx.font = "20px sans-serif";
+    ctx.fillText("Press P to continue", T.W / 2, 306);
+    ctx.textAlign = "left";
+  }
+
+  window.GOBBLE_HUD = {
+    hud: hud, title: title, end: end, paused: paused,
+  };
+})();

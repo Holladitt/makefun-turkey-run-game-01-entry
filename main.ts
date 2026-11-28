@@ -1,57 +1,42 @@
-// main.ts — build entry: copy game/ + screenshots/ into the output dir
-// and write dossier.json via buildDossier from vendor/makefun-game.ts.
-// Node 22, stdlib only, no network, fully deterministic: two runs with
-// different output dirs write byte-identical output.
-
-import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+// main.ts — build the GOBBLE RUN v2 dossier for make.fun.
+// Copies game/ and screenshots/ into the output directory, then writes
+// dossier.json with buildDossier from vendor/makefun-game.ts.
+// Deterministic: the same repo state always produces the same bytes.
+// Usage: MAKEFUN_OUTPUT_DIR=out node main.ts
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { buildDossier } from "./vendor/makefun-game.ts";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-
-async function copyTree(src: string, dst: string): Promise<void> {
-  await mkdir(dst, { recursive: true });
-  const entries = await readdir(src, { withFileTypes: true });
-  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (const e of entries) {
-    const from = join(src, e.name);
-    const to = join(dst, e.name);
-    if (e.isDirectory()) await copyTree(from, to);
-    else if (e.isFile()) await cp(from, to);
-    else throw new Error(`unsupported entry (not a file or dir): ${from}`);
-  }
-}
+const CAPS = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 4194304 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
 
 async function main(): Promise<void> {
-  const outputDir = resolve(process.env.MAKEFUN_OUTPUT_DIR || "/output");
-  const gameDir = join(HERE, "game");
-  const shotsDir = join(HERE, "screenshots");
-
-  // Sanity: game/index.html must exist before we build anything.
-  await stat(join(gameDir, "index.html"));
-
-  await mkdir(outputDir, { recursive: true });
-  await copyTree(gameDir, join(outputDir, "game"));
-  await copyTree(shotsDir, join(outputDir, "screenshots"));
-
-  const caps = {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 4194304 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  };
-  const dossier = buildDossier(outputDir, caps);
-  const dossierPath = join(outputDir, "dossier.json");
-  await writeFile(dossierPath, dossier);
-  // Read back what landed on disk and confirm it is exactly what
-  // buildDossier produced — the gate compares dossier.json byte-for-byte.
-  const onDisk = await readFile(dossierPath);
-  if (!onDisk.equals(dossier)) {
-    throw new Error(`dossier.json on disk differs from buildDossier output (${onDisk.length} vs ${dossier.length} bytes)`);
-  }
-  console.log(`dossier written: ${dossierPath} (${dossier.length} bytes, verified)`);
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+  const repoRoot = process.cwd();
+  fs.mkdirSync(outDir, { recursive: true });
+  // Clear previous copies so a shrunken game/ leaves no stale files.
+  fs.rmSync(path.join(outDir, "game"), { recursive: true, force: true });
+  fs.rmSync(path.join(outDir, "screenshots"), { recursive: true, force: true });
+  // Copy the game and the screenshots into the output directory.
+  fs.cpSync(path.join(repoRoot, "game"), path.join(outDir, "game"), {
+    recursive: true,
+    force: true,
+  });
+  fs.cpSync(path.join(repoRoot, "screenshots"), path.join(outDir, "screenshots"), {
+    recursive: true,
+    force: true,
+  });
+  const dossier = await buildDossier(outDir, CAPS);
+  const bytes = typeof dossier === "string"
+    ? Buffer.from(dossier, "utf-8")
+    : Buffer.from(dossier as Uint8Array);
+  fs.writeFileSync(path.join(outDir, "dossier.json"), bytes);
+  console.log("dossier written: " + path.join(outDir, "dossier.json") + " (" + bytes.length + " bytes)");
 }
 
-await main();
+main();

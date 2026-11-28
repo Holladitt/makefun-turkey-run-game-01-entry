@@ -1,13 +1,12 @@
-// serve.ts — tiny static server (Node stdlib http only) for play-testing.
-// Serves game/ at http://localhost:8080 — no network, no dependencies.
+// serve.ts — tiny static server for play-testing GOBBLE RUN v2.
+// Serves game/ on http://localhost:8080 (Node stdlib http only).
+// Usage: node serve.ts [port]
+import * as http from "node:http";
+import * as fs from "node:fs";
+import * as path from "node:path";
 
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname, join, normalize, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const ROOT = resolve(join(fileURLToPath(new URL(".", import.meta.url)), "game"));
-const PORT = 8080;
+const ROOT = path.join(process.cwd(), "game");
+const PORT = Number(process.argv[2] || 8080);
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -15,31 +14,29 @@ const TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
+  ".json": "application/json",
 };
 
-const server = createServer(async (req, res) => {
-  try {
-    const url = new URL(req.url || "/", "http://localhost");
-    let rel = decodeURIComponent(url.pathname);
-    if (rel === "/") rel = "/index.html";
-    const file = resolve(join(ROOT, normalize(rel)));
-    if (!file.startsWith(ROOT)) {
-      res.writeHead(403);
-      res.end("forbidden");
+const server = http.createServer((req, res) => {
+  const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  let rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+  const file = path.join(ROOT, rel);
+  if (!file.startsWith(ROOT)) {
+    res.writeHead(403);
+    res.end("forbidden");
+    return;
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      res.writeHead(404);
+      res.end("not found");
       return;
     }
-    const body = await readFile(file);
-    res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" });
-    res.end(body);
-  } catch {
-    res.writeHead(404);
-    res.end("not found");
-  }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
+    res.end(data);
+  });
 });
 
 server.listen(PORT, () => {
-  console.log(`GOBBLE RUN test server: http://localhost:${PORT}/`);
+  console.log("GOBBLE RUN v2 served at http://localhost:" + PORT + "/");
 });

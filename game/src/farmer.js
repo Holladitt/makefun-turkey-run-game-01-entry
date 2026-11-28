@@ -1,67 +1,64 @@
-// farmer.js — the farmer AI. One job: chase, search, and corner the turkey.
-// The farmer is always behind the turkey; his gap (in px) is the real
-// pressure gauge of the game. Stumbles shrink it, hiding grows it.
+// farmer.js — the farmer AI for GOBBLE RUN v2.
+// Three modes, all visible on screen:
+//   chase    — runs behind the turkey, slowly losing ground when calm.
+//   spotted  — gap under SPOTTED_GAP: the farmer sprints, "SPOTTED!"
+//              flashes, and the chase music gets urgent.
+//   searching — the turkey hid in a haystack: the farmer lost the trail,
+//              paces back and forth with a "?" over his head and the
+//              "SEARCHING..." label until he gives up and resumes chase.
+(function () {
+  "use strict";
+  var T = window.GOBBLE_TUNE;
 
-import { TUNING } from "./config.js";
+  function update(state, dt, turkeySpeed) {
+    // Timers tick down first.
+    if (state.searchT > 0) state.searchT -= dt;
+    if (state.spottedT > 0) state.spottedT -= dt;
 
-export const FARMER_MOODS = {
-  CHASE: "CHASE",     // closing in, turkey visible
-  SEARCH: "SEARCH",   // lost the trail (turkey hid in hay) — scans around
-  CORNER: "CORNER",   // very close: lunges, turkey is SPOTTED
-};
+    if (state.hiding) {
+      // The farmer lost the turkey: he searches, the gap grows.
+      state.farmerMode = "searching";
+      state.searchT = Math.max(state.searchT, 0.5);
+      state.gap += T.FARMER_SEARCH_GAIN * dt;
+      if (state.gap > T.FARMER_MAX_GAP) state.gap = T.FARMER_MAX_GAP;
+      return;
+    }
 
-export class Farmer {
-  constructor() { this.reset(); }
-
-  reset() {
-    this.gap = TUNING.farmerStartGap; // px behind the turkey
-    this.mood = FARMER_MOODS.CHASE;
-    this.searchTimer = 0;
-    this.lungeTimer = 0;
-    this.anim = 0;
-    this.spotted = false;
-  }
-
-  get x() { return TUNING.turkeyX - this.gap - 52; }
-
-  // Called every frame while playing. Returns events: ["spotted"] etc.
-  update(turkeyStumbled, turkeyHidden, speed) {
-    const events = [];
-    this.anim += 0.18 + speed * 0.012;
-
-    if (turkeyHidden) {
-      this.gap = Math.min(TUNING.farmerMaxGap, this.gap + TUNING.hideGapGain / 40);
-      this.mood = FARMER_MOODS.SEARCH;
-      this.searchTimer = 50;
-    } else if (this.searchTimer > 0) {
-      this.searchTimer--;
-      this.gap += 0.55; // farmer wanders, loses ground while searching
-      if (this.searchTimer === 0) this.mood = FARMER_MOODS.CHASE;
-    } else {
-      // Clean running: the farmer slowly loses ground...
-      this.gap += 0.12;
-      // ...unless the turkey just stumbled, then he surges.
-      if (turkeyStumbled) this.gap -= TUNING.stumbleGapLoss;
-      if (this.mood === FARMER_MOODS.CORNER) {
-        this.lungeTimer--;
-        this.gap -= 0.9;
-        if (this.lungeTimer <= 0) this.mood = FARMER_MOODS.CHASE;
+    if (state.farmerMode === "searching") {
+      // Came out of the haystack: the farmer is still confused briefly,
+      // then picks up the trail again, a little further behind.
+      if (state.searchT <= 0) {
+        state.farmerMode = "chase";
+        state.gap = Math.min(state.gap + T.HIDE_EXIT_BONUS, T.FARMER_MAX_GAP);
       }
+      return;
     }
 
-    if (this.gap < TUNING.spottedGap && !this.spotted) {
-      this.spotted = true;
-      this.mood = FARMER_MOODS.CORNER;
-      this.lungeTimer = 45;
-      events.push("spotted");
+    if (state.gap <= T.SPOTTED_GAP) {
+      if (state.farmerMode !== "spotted") {
+        state.farmerMode = "spotted";
+        state.spottedT = 1.2;
+        window.GOBBLE_SOUND.spotted();
+      }
+      // Spotted: the farmer runs at stage speed + boost. A turkey
+      // running normally loses ground; a sprinting turkey (1.45x)
+      // pulls away — sprint is the escape tool when the gap is critical.
+      var base = T.STAGE_SPEED[state.stage];
+      state.gap -= (base + T.FARMER_SPOTTED_BOOST - turkeySpeed) * dt;
+    } else {
+      state.farmerMode = "chase";
+      // Calm chase: the farmer is a touch slower, so a steady runner
+      // slowly pulls away — until a stumble lets him close in.
+      state.gap += T.FARMER_LAG * dt;
+      if (state.gap > T.FARMER_MAX_GAP) state.gap = T.FARMER_MAX_GAP;
     }
-    if (this.gap >= TUNING.spottedGap + 40) this.spotted = false;
-
-    this.gap = Math.max(-10, Math.min(TUNING.farmerMaxGap, this.gap));
-    return events;
+    if (state.gap < 0) state.gap = 0;
   }
 
-  loseGround(px) { this.gap = Math.min(TUNING.farmerMaxGap, this.gap + px); }
-  gainGround(px) { this.gap = Math.max(-10, this.gap - px); }
-  get caught() { return this.gap <= TUNING.farmerCatchGap; }
-}
+  // Screen x of the farmer: 7 px per metre of gap behind the turkey.
+  function screenX(state) {
+    return state.tx - state.gap * 7 - 46;
+  }
+
+  window.GOBBLE_FARMER = { update: update, screenX: screenX };
+})();
