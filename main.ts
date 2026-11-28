@@ -1,43 +1,41 @@
-// main.ts — build the GOBBLE RUN v2 dossier for make.fun.
-// Copies game/ and screenshots/ into the output directory, then writes
-// dossier.json with buildDossier from vendor/makefun-game.ts.
-// Deterministic: the same repo state always produces the same bytes.
-// Usage: MAKEFUN_OUTPUT_DIR=out node main.ts
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
-import { buildDossier } from "./vendor/makefun-game.ts";
+// GOBBLE RUN — the entry program (Node 22+, standard library only).
+// The game is this directory's game/ folder: plain static files a desktop
+// browser loads offline (game/index.html and its ES modules, no library,
+// no network request). This program hands it in: it copies game/ and
+// screenshots/ from beside this file into the output directory and writes
+// output/dossier.json, the summary the judge reads, using the vendored
+// make.fun library. The output is deterministic: two runs write byte
+// identical files (no timestamps, no randomness in what is written).
+//
+// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-const CAPS = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 4194304 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-async function main(): Promise<void> {
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-  const repoRoot = path.dirname(fileURLToPath(import.meta.url));
-  fs.mkdirSync(outDir, { recursive: true });
-  // Clear previous copies so a shrunken game/ leaves no stale files.
-  fs.rmSync(path.join(outDir, "game"), { recursive: true, force: true });
-  fs.rmSync(path.join(outDir, "screenshots"), { recursive: true, force: true });
-  // Copy the game and the screenshots into the output directory.
-  fs.cpSync(path.join(repoRoot, "game"), path.join(outDir, "game"), {
-    recursive: true,
-    force: true,
-  });
-  fs.cpSync(path.join(repoRoot, "screenshots"), path.join(outDir, "screenshots"), {
-    recursive: true,
-    force: true,
-  });
-  const dossier = await buildDossier(outDir, CAPS);
-  const bytes = typeof dossier === "string"
-    ? Buffer.from(dossier, "utf-8")
-    : Buffer.from(dossier as Uint8Array);
-  fs.writeFileSync(path.join(outDir, "dossier.json"), bytes);
-  console.log("dossier written: " + path.join(outDir, "dossier.json") + " (" + bytes.length + " bytes)");
+const here = fileURLToPath(new URL('.', import.meta.url));
+const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+mkdirSync(out, { recursive: true });
+cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+mkdirSync(join(out, 'screenshots'), { recursive: true });
+if (existsSync(join(here, 'screenshots'))) {
+  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 }
 
-main();
+// The scorer's own caps: only text_max_bytes shapes the bytes; the others
+// refuse an entry the scorer would refuse (more than 4 screenshots or one
+// over 256 KiB; more than 993 files in game/ or 48 MiB of game files, or
+// a path under game/ over 1000 bytes).
+writeFileSync(
+  join(out, 'dossier.json'),
+  buildDossier(out, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+    game_path_max_bytes: 1000,
+  }),
+);
